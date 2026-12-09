@@ -39,7 +39,7 @@
 
 #include <cstdlib>
 #include <vector>
-#include <tf2/LinearMath/Vector3.h>
+#include <tf2/LinearMath/Vector3.hpp>
 
 namespace robot_self_filter
 {

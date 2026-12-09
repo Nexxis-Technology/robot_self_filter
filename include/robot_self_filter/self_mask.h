@@ -3,16 +3,16 @@
 #define ROBOT_SELF_FILTER_SELF_MASK_
 
 #include <rclcpp/rclcpp.hpp>
-#include <tf2/LinearMath/Transform.h>
-#include <tf2/LinearMath/Vector3.h>
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/transform_listener.h>
-#include <tf2/exceptions.h>
+#include <tf2/LinearMath/Transform.hpp>
+#include <tf2/LinearMath/Vector3.hpp>
+#include <tf2_ros/buffer.hpp>
+#include <tf2_ros/transform_listener.hpp>
+#include <tf2/exceptions.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <pcl/point_types.h>
 #include <pcl_conversions/pcl_conversions.h>
 #include <sensor_msgs/msg/point_cloud2.hpp>
-#include <urdf/model.h>
+#include <urdf/model.hpp>
 #include <resource_retriever/retriever.hpp>
 #include <string>
 #include <vector>
@@ -90,28 +90,29 @@ static shapes::Shape* constructShape(const urdf::Geometry *geom)
       if (mesh && !mesh->filename.empty())
       {
         resource_retriever::Retriever retriever;
-        resource_retriever::MemoryResource res;
+        resource_retriever::ResourceSharedPtr res;
         try
         {
-          res = retriever.get(mesh->filename);
+          res = retriever.get_shared(mesh->filename);
         }
         catch (...)
         {
           return nullptr;
         }
-        if (res.size > 0)
+        if (!res->data.empty())
         {
           const std::string::size_type dot = mesh->filename.find_last_of('.');
           const std::string ext = dot == std::string::npos ? std::string() :
             mesh->filename.substr(dot);
           if (ext == ".dae" || ext == ".DAE")
             result = shapes::createMeshFromBinaryDAE(mesh->filename.c_str());
-          else if (res.size <= std::numeric_limits<unsigned int>::max())
+          else if (res->data.size() <= std::numeric_limits<unsigned int>::max())
             result = shapes::createMeshFromBinaryStlData(
-              reinterpret_cast<char*>(res.data.get()), static_cast<unsigned int>(res.size));
+              reinterpret_cast<const char*>(res->data.data()),
+              static_cast<unsigned int>(res->data.size()));
           else
             RCLCPP_ERROR(rclcpp::get_logger("robot_self_filter"),
-              "Mesh resource is too large for the STL loader: %zu bytes", res.size);
+              "Mesh resource is too large for the STL loader: %zu bytes", res->data.size());
         }
       }
       break;

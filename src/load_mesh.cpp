@@ -32,8 +32,8 @@
 
 
 // TF2
-#include <tf2/LinearMath/Vector3.h>       // <-- changed
-#include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2/LinearMath/Vector3.hpp>       // <-- changed
+#include <tf2/LinearMath/Matrix3x3.hpp>
 
 // Your shapes header
 #include "robot_self_filter/shapes.h"
@@ -55,9 +55,9 @@ static const rclcpp::Logger LOGGER = rclcpp::get_logger("robot_self_filter.shape
 class ResourceIOStream : public Assimp::IOStream
 {
 public:
-  ResourceIOStream(const resource_retriever::MemoryResource& res)
-  : res_(res),
-    pos_(res.data.get())
+  explicit ResourceIOStream(resource_retriever::ResourceSharedPtr res)
+  : res_(std::move(res)),
+    pos_(res_->data.data())
   {
   }
 
@@ -66,9 +66,9 @@ public:
   size_t Read(void* buffer, size_t size, size_t count) override
   {
     size_t to_read = size * count;
-    if (pos_ + to_read > res_.data.get() + res_.size)
+    if (pos_ + to_read > res_->data.data() + res_->data.size())
     {
-      to_read = res_.size - (pos_ - res_.data.get());
+      to_read = res_->data.size() - (pos_ - res_->data.data());
     }
     memcpy(buffer, pos_, to_read);
     pos_ += to_read;
@@ -84,17 +84,17 @@ public:
 
   aiReturn Seek(size_t offset, aiOrigin origin) override
   {
-    uint8_t* new_pos = nullptr;
+    const uint8_t* new_pos = nullptr;
     switch (origin)
     {
       case aiOrigin_SET:
-        new_pos = res_.data.get() + offset;
+        new_pos = res_->data.data() + offset;
         break;
       case aiOrigin_CUR:
-        new_pos = pos_ + offset;  
+        new_pos = pos_ + offset;
         break;
       case aiOrigin_END:
-        new_pos = res_.data.get() + res_.size - offset;
+        new_pos = res_->data.data() + res_->data.size() - offset;
         break;
       default:
         // ROS 1 used ROS_BREAK(). In ROS 2, throw or log a fatal error:
@@ -102,7 +102,7 @@ public:
         return aiReturn_FAILURE;
     }
 
-    if (new_pos < res_.data.get() || new_pos > res_.data.get() + res_.size)
+    if (new_pos < res_->data.data() || new_pos > res_->data.data() + res_->data.size())
     {
       return aiReturn_FAILURE;
     }
@@ -113,12 +113,12 @@ public:
 
   size_t Tell() const override
   {
-    return pos_ - res_.data.get();
+    return pos_ - res_->data.data();
   }
 
   size_t FileSize() const override
   {
-    return res_.size;
+    return res_->data.size();
   }
 
   void Flush() override
@@ -127,8 +127,8 @@ public:
   }
 
 private:
-  resource_retriever::MemoryResource res_;
-  uint8_t* pos_;
+  resource_retriever::ResourceSharedPtr res_;
+  const uint8_t* pos_;
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -142,10 +142,9 @@ public:
   bool Exists(const char* file) const override
   {
     // We attempt to retrieve the file to see if it exists
-    resource_retriever::MemoryResource res;
     try
     {
-      res = retriever_.get(file);
+      retriever_.get_shared(file);
     }
     catch (resource_retriever::Exception& /*e*/)
     {
@@ -161,10 +160,10 @@ public:
 
   Assimp::IOStream* Open(const char* file, const char* /*mode*/="rb") override
   {
-    resource_retriever::MemoryResource res;
+    resource_retriever::ResourceSharedPtr res;
     try
     {
-      res = retriever_.get(file);
+      res = retriever_.get_shared(file);
     }
     catch (resource_retriever::Exception& /*e*/)
     {
@@ -192,10 +191,10 @@ float getMeshUnitRescale(const std::string& resource_path)
   //  static std::map<std::string, float> rescale_cache;
 
   resource_retriever::Retriever retriever;
-  resource_retriever::MemoryResource res;
+  resource_retriever::ResourceSharedPtr res;
   try
   {
-    res = retriever.get(resource_path);
+    res = retriever.get_shared(resource_path);
   }
   catch (resource_retriever::Exception &e)
   {
@@ -203,12 +202,12 @@ float getMeshUnitRescale(const std::string& resource_path)
     return unit_scale;
   }
 
-  if (res.size == 0)
+  if (res->data.empty())
     return unit_scale;
 
   tinyxml2::XMLDocument xml_doc;
-  const char* data = reinterpret_cast<const char*>(res.data.get());
-  const auto error = xml_doc.Parse(data, res.size);
+  const char* data = reinterpret_cast<const char*>(res->data.data());
+  const auto error = xml_doc.Parse(data, res->data.size());
 
   if (error == tinyxml2::XML_SUCCESS)
   {

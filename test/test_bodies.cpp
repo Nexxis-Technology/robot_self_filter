@@ -8,9 +8,9 @@
 #include <memory>
 #include <vector>
 
-#include <tf2/LinearMath/Quaternion.h>
-#include <tf2/LinearMath/Transform.h>
-#include <tf2/LinearMath/Vector3.h>
+#include <tf2/LinearMath/Quaternion.hpp>
+#include <tf2/LinearMath/Transform.hpp>
+#include <tf2/LinearMath/Vector3.hpp>
 
 #include "robot_self_filter/bodies.h"
 #include "robot_self_filter/shapes.h"

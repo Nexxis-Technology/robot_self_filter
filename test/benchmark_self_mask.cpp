@@ -15,8 +15,8 @@
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <rclcpp/rclcpp.hpp>
-#include <tf2/LinearMath/Vector3.h>
-#include <tf2_ros/buffer.h>
+#include <tf2/LinearMath/Vector3.hpp>
+#include <tf2_ros/buffer.hpp>
 
 #include "robot_self_filter/self_mask.h"
 

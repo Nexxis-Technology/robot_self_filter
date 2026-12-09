@@ -1,10 +1,16 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.10)
 cmake_policy(VERSION 3.28)
 
 if(POLICY CMP0144)
   cmake_policy(SET CMP0144 NEW)
   # PCL's legacy FindFLANN module does not set this policy itself.
   set(CMAKE_POLICY_DEFAULT_CMP0144 NEW)
+endif()
+
+if(POLICY CMP0167)
+  # The filters package config still calls find_package(Boost); use the
+  # config-package behavior to silence the FindBoost removal warning.
+  cmake_policy(SET CMP0167 NEW)
 endif()
 
 project(robot_self_filter)
@@ -31,7 +37,7 @@ find_package(visualization_msgs REQUIRED)
 find_package(pcl_conversions REQUIRED)
 find_package(pcl_ros REQUIRED) # or use pure PCL, depending on your usage
 find_package(filters REQUIRED)
-find_package(tinyxml2_vendor REQUIRED)
+# tinyxml2_vendor is removed in ROS 2 Lyrical; use the system tinyxml2.
 find_package(TinyXML2 REQUIRED)
 # Bullet
 find_package(Bullet REQUIRED)
@@ -80,6 +86,21 @@ endif()
 #
 # Create libraries
 #
+# ament_target_dependencies was removed in ROS 2 Lyrical; link the exported
+# CMake targets directly instead.
+set(ros_target_dependencies
+  rclcpp::rclcpp
+  tf2::tf2
+  tf2_ros::tf2_ros
+  urdf::urdf
+  resource_retriever::resource_retriever
+  pcl_conversions::pcl_conversions
+  filters::filter_base
+  ${geometry_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${visualization_msgs_TARGETS}
+)
+
 add_library(robot_geometric_shapes
   src/load_mesh.cpp
   src/shapes.cpp
@@ -87,10 +108,12 @@ add_library(robot_geometric_shapes
 )
 
 target_link_libraries(robot_geometric_shapes
-  ${BULLET_LIBRARIES}
-  ${ASSIMP_LIBRARIES}
-  ${PCL_LIBRARIES}
-  tinyxml2::tinyxml2
+  PUBLIC
+    ${ros_target_dependencies}
+    ${BULLET_LIBRARIES}
+    ${ASSIMP_LIBRARIES}
+    ${PCL_LIBRARIES}
+    tinyxml2::tinyxml2
 )
 
 add_library(${PROJECT_NAME}
@@ -98,8 +121,10 @@ add_library(${PROJECT_NAME}
 )
 
 target_link_libraries(${PROJECT_NAME}
-  robot_geometric_shapes
-  ${ASSIMP_LIBRARIES}
+  PUBLIC
+    robot_geometric_shapes
+    ${ros_target_dependencies}
+    ${ASSIMP_LIBRARIES}
 )
 
 #
@@ -120,88 +145,15 @@ add_executable(self_filter
 )
 
 target_link_libraries(self_filter
-  ${PROJECT_NAME}
-  robot_geometric_shapes
-  ${ASSIMP_LIBRARIES}
-)
-
-#
-# Link dependencies
-#
-ament_target_dependencies(robot_geometric_shapes
-  rclcpp
-  tf2
-  tf2_ros
-  geometry_msgs
-  sensor_msgs
-  urdf
-  resource_retriever
-  visualization_msgs
-  pcl_conversions
-  pcl_ros  # or pcl_conversions
-  filters
-  tinyxml2_vendor
-)
-
-ament_target_dependencies(${PROJECT_NAME}
-  rclcpp
-  tf2
-  tf2_ros
-  geometry_msgs
-  sensor_msgs
-  urdf
-  resource_retriever
-  visualization_msgs
-  pcl_conversions
-  pcl_ros  # or pcl_conversions
-  filters
-  tinyxml2_vendor
-)
-
-# ament_target_dependencies(test_filter
-#   rclcpp
-#   tf2
-#   tf2_ros
-#   geometry_msgs
-#   sensor_msgs
-#   urdf
-#   resource_retriever
-#   visualization_msgs
-#   pcl_ros  # or pcl_conversions
-#   filters
-# )
-
-ament_target_dependencies(self_filter
-  rclcpp
-  tf2
-  tf2_ros
-  geometry_msgs
-  sensor_msgs
-  urdf
-  resource_retriever
-  visualization_msgs
-  pcl_conversions
-  pcl_ros  # or pcl_conversions
-  filters
-  tinyxml2_vendor
+  PRIVATE
+    ${PROJECT_NAME}
+    robot_geometric_shapes
+    ${ASSIMP_LIBRARIES}
 )
 
 if(BUILD_TESTING)
-  set(robot_self_filter_test_dependencies
-    rclcpp
-    tf2
-    tf2_ros
-    geometry_msgs
-    sensor_msgs
-    urdf
-    resource_retriever
-    visualization_msgs
-    pcl_conversions
-    pcl_ros
-    filters
-    tinyxml2_vendor
-  )
-
+  # Test targets get the ROS dependencies transitively through the PUBLIC
+  # linkage of robot_geometric_shapes / robot_self_filter.
   ament_add_gtest(test_bodies
     test/test_bodies.cpp
   )
@@ -209,7 +161,6 @@ if(BUILD_TESTING)
     robot_geometric_shapes
     ${PROJECT_NAME}
   )
-  ament_target_dependencies(test_bodies ${robot_self_filter_test_dependencies})
 
   ament_add_gtest(test_self_filter
     test/test_self_filter.cpp
@@ -218,7 +169,6 @@ if(BUILD_TESTING)
     robot_geometric_shapes
     ${PROJECT_NAME}
   )
-  ament_target_dependencies(test_self_filter ${robot_self_filter_test_dependencies})
 
   ament_add_gtest(test_shadow_filtering
     test/test_shadow_filtering.cpp
@@ -227,7 +177,6 @@ if(BUILD_TESTING)
     robot_geometric_shapes
     ${PROJECT_NAME}
   )
-  ament_target_dependencies(test_shadow_filtering ${robot_self_filter_test_dependencies})
 
   add_executable(robot_self_filter_benchmark
     test/benchmark_self_mask.cpp
@@ -236,7 +185,6 @@ if(BUILD_TESTING)
     robot_geometric_shapes
     ${PROJECT_NAME}
   )
-  ament_target_dependencies(robot_self_filter_benchmark ${robot_self_filter_test_dependencies})
 
   ament_add_pytest_test(test_node_smoke
     test/test_node_smoke.py
@@ -298,7 +246,7 @@ ament_export_dependencies(
   pcl_ros
   filters
   assimp
-  tinyxml2_vendor
+  TinyXML2
   # bullet  <-- Usually remove this, unless you have a custom bullet ROS package
 )
 
